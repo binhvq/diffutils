@@ -100,7 +100,7 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
     let stop_early = params.brief;
     let mut line_number_expected = 1;
     let mut line_number_actual = 1;
-    let mut context_queue: VecDeque<&[u8]> = VecDeque::with_capacity(context_size);
+    let mut context_queue: VecDeque<(&[u8], &[u8])> = VecDeque::with_capacity(context_size);
     // Like GNU diff, keep changes in one hunk while at most twice the context
     // size of unchanged lines separates them.
     let max_gap = 2 * context_size;
@@ -137,9 +137,9 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                     );
                 }
 
-                while let Some(line) = context_queue.pop_front() {
-                    mismatch.expected.push(DiffLine::Context(line.to_vec()));
-                    mismatch.actual.push(DiffLine::Context(line.to_vec()));
+                while let Some((exp_line, act_line)) = context_queue.pop_front() {
+                    mismatch.expected.push(DiffLine::Context(exp_line.to_vec()));
+                    mismatch.actual.push(DiffLine::Context(act_line.to_vec()));
                 }
 
                 ChangeBlock::mark(&mut block, &mismatch, true, false);
@@ -159,9 +159,9 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                     );
                 }
 
-                while let Some(line) = context_queue.pop_front() {
-                    mismatch.expected.push(DiffLine::Context(line.to_vec()));
-                    mismatch.actual.push(DiffLine::Context(line.to_vec()));
+                while let Some((exp_line, act_line)) = context_queue.pop_front() {
+                    mismatch.expected.push(DiffLine::Context(exp_line.to_vec()));
+                    mismatch.actual.push(DiffLine::Context(act_line.to_vec()));
                 }
 
                 ChangeBlock::mark(&mut block, &mismatch, false, true);
@@ -172,7 +172,7 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                 line_number_actual += 1;
                 lines_since_mismatch = 0;
             }
-            diff::Result::Both(str, _) => {
+            diff::Result::Both(str1, str2) => {
                 // if one of them is missing a newline and the other isn't, then they don't actually match
                 if (line_number_actual > actual_lines_count)
                     && (line_number_expected > expected_lines_count)
@@ -181,8 +181,8 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                     // this is the last line: lines still in the queue are past
                     // the trailing context and there is no next hunk to lead into
                     if lines_since_mismatch < context_size {
-                        mismatch.expected.push(DiffLine::Context(str.to_vec()));
-                        mismatch.actual.push(DiffLine::Context(str.to_vec()));
+                        mismatch.expected.push(DiffLine::Context(str1.to_vec()));
+                        mismatch.actual.push(DiffLine::Context(str2.to_vec()));
                         mismatch.expected_missing_nl = true;
                         mismatch.actual_missing_nl = true;
                     }
@@ -194,13 +194,13 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                             line_number_actual - context_queue.len(),
                         );
                     }
-                    while let Some(line) = context_queue.pop_front() {
-                        mismatch.expected.push(DiffLine::Context(line.to_vec()));
-                        mismatch.actual.push(DiffLine::Context(line.to_vec()));
+                    while let Some((exp_line, act_line)) = context_queue.pop_front() {
+                        mismatch.expected.push(DiffLine::Context(exp_line.to_vec()));
+                        mismatch.actual.push(DiffLine::Context(act_line.to_vec()));
                     }
                     ChangeBlock::mark(&mut block, &mismatch, true, true);
-                    mismatch.expected.push(DiffLine::Change(str.to_vec()));
-                    mismatch.actual.push(DiffLine::Change(str.to_vec()));
+                    mismatch.expected.push(DiffLine::Change(str1.to_vec()));
+                    mismatch.actual.push(DiffLine::Change(str2.to_vec()));
                     mismatch.actual_missing_nl = true;
                     lines_since_mismatch = 0;
                 } else if line_number_expected > expected_lines_count {
@@ -211,14 +211,14 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                             line_number_actual - context_queue.len(),
                         );
                     }
-                    while let Some(line) = context_queue.pop_front() {
-                        mismatch.expected.push(DiffLine::Context(line.to_vec()));
-                        mismatch.actual.push(DiffLine::Context(line.to_vec()));
+                    while let Some((exp_line, act_line)) = context_queue.pop_front() {
+                        mismatch.expected.push(DiffLine::Context(exp_line.to_vec()));
+                        mismatch.actual.push(DiffLine::Context(act_line.to_vec()));
                     }
                     ChangeBlock::mark(&mut block, &mismatch, true, true);
-                    mismatch.expected.push(DiffLine::Change(str.to_vec()));
+                    mismatch.expected.push(DiffLine::Change(str1.to_vec()));
                     mismatch.expected_missing_nl = true;
-                    mismatch.actual.push(DiffLine::Change(str.to_vec()));
+                    mismatch.actual.push(DiffLine::Change(str2.to_vec()));
                     lines_since_mismatch = 0;
                 } else {
                     ChangeBlock::close(&mut block, &mut mismatch);
@@ -227,10 +227,10 @@ fn make_diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<Mismatch> {
                         let _ = context_queue.pop_front();
                     }
                     if lines_since_mismatch < context_size {
-                        mismatch.expected.push(DiffLine::Context(str.to_vec()));
-                        mismatch.actual.push(DiffLine::Context(str.to_vec()));
+                        mismatch.expected.push(DiffLine::Context(str1.to_vec()));
+                        mismatch.actual.push(DiffLine::Context(str2.to_vec()));
                     } else if context_size > 0 {
-                        context_queue.push_back(str.raw);
+                        context_queue.push_back((str1.raw, str2.raw));
                     }
                     lines_since_mismatch += 1;
                 }
@@ -473,6 +473,7 @@ pub fn diff(expected: &[u8], actual: &[u8], params: &Params) -> Vec<u8> {
 mod tests {
     use super::*;
     use pretty_assertions::assert_eq;
+    use rstest::rstest;
 
     use crate::utils::testcmds::PATCH_CMD;
 
@@ -545,7 +546,7 @@ mod tests {
                                 let _ = fa;
                                 let _ = fb;
                                 let output = PATCH_CMD
-                                    .new()
+                                    .command()
                                     .arg("-p0")
                                     .arg("--context")
                                     .stdin(File::open(format!("{target}/ab.diff")).unwrap())
@@ -627,7 +628,7 @@ mod tests {
                                 let _ = fa;
                                 let _ = fb;
                                 let output = PATCH_CMD
-                                    .new()
+                                    .command()
                                     .arg("-p0")
                                     .arg("--context")
                                     .stdin(File::open(format!("{target}/ab_.diff")).unwrap())
@@ -712,7 +713,7 @@ mod tests {
                                 let _ = fa;
                                 let _ = fb;
                                 let output = PATCH_CMD
-                                    .new()
+                                    .command()
                                     .arg("-p0")
                                     .arg("--context")
                                     .stdin(File::open(format!("{target}/abx.diff")).unwrap())
@@ -800,7 +801,7 @@ mod tests {
                                 let _ = fa;
                                 let _ = fb;
                                 let output = PATCH_CMD
-                                    .new()
+                                    .command()
                                     .arg("-p0")
                                     .arg("--context")
                                     .stdin(File::open(format!("{target}/abr.diff")).unwrap())
@@ -819,26 +820,11 @@ mod tests {
         }
     }
 
-    #[test]
-    fn test_stop_early() {
-        use crate::assert_diff_eq;
-
-        let from_filename = "foo";
-        let from = ["a", "b", "c", ""].join("\n");
-        let to_filename = "bar";
-        let to = ["a", "d", "c", ""].join("\n");
-
-        let diff_full = diff(
-            from.as_bytes(),
-            to.as_bytes(),
-            &Params {
-                from: from_filename.into(),
-                to: to_filename.into(),
-                ..Default::default()
-            },
-        );
-
-        let expected_full = [
+    #[rstest]
+    #[case::full(
+        false,
+        "a\nd\nc\n",
+        &[
             "*** foo\tTIMESTAMP",
             "--- bar\tTIMESTAMP",
             "***************",
@@ -852,64 +838,30 @@ mod tests {
             "  c",
             "",
         ]
-        .join("\n");
-        assert_diff_eq!(diff_full, expected_full);
-
-        let diff_brief = diff(
-            from.as_bytes(),
-            to.as_bytes(),
-            &Params {
-                from: from_filename.into(),
-                to: to_filename.into(),
-                brief: true,
-                ..Default::default()
-            },
-        );
-
-        let expected_brief = ["*** foo\tTIMESTAMP", "--- bar\tTIMESTAMP", ""].join("\n");
-        assert_diff_eq!(diff_brief, expected_brief);
-
-        let nodiff_full = diff(
-            from.as_bytes(),
-            from.as_bytes(),
-            &Params {
-                from: from_filename.into(),
-                to: to_filename.into(),
-                ..Default::default()
-            },
-        );
-        assert!(nodiff_full.is_empty());
-
-        let nodiff_brief = diff(
-            from.as_bytes(),
-            from.as_bytes(),
-            &Params {
-                from: from_filename.into(),
-                to: to_filename.into(),
-                brief: true,
-                ..Default::default()
-            },
-        );
-        assert!(nodiff_brief.is_empty());
-    }
-
-    #[test]
-    fn test_change_block_lines_all_changed() {
+    )]
+    #[case::brief(true, "a\nd\nc\n", &["*** foo\tTIMESTAMP", "--- bar\tTIMESTAMP", ""])]
+    #[case::full_identical(false, "a\nb\nc\n", &[])]
+    #[case::brief_identical(true, "a\nb\nc\n", &[])]
+    fn test_stop_early(#[case] brief: bool, #[case] to: &str, #[case] expected: &[&str]) {
         use crate::assert_diff_eq;
 
         let params = Params {
             from: "foo".into(),
             to: "bar".into(),
+            brief,
             ..Default::default()
         };
+        let output = diff(b"a\nb\nc\n", to.as_bytes(), &params);
+        assert_diff_eq!(output, expected.join("\n"));
+    }
 
-        // Two lines replaced by one: both old lines are changed, not one deleted.
-        let from = ["a", "b", "c", "d", ""].join("\n");
-        let to = ["a", "x", "d", ""].join("\n");
-        let expected = [
-            "*** foo\tTIMESTAMP",
-            "--- bar\tTIMESTAMP",
-            "***************",
+    #[rstest]
+    // Two lines replaced by one: both old lines are changed, not one deleted.
+    #[case::two_lines_replaced_by_one(
+        "a\nb\nc\nd\n",
+        "a\nx\nd\n",
+        3,
+        &[
             "*** 1,4 ****",
             "  a",
             "! b",
@@ -919,52 +871,21 @@ mod tests {
             "  a",
             "! x",
             "  d",
-            "",
         ]
-        .join("\n");
-        let output = diff(from.as_bytes(), to.as_bytes(), &params);
-        assert_diff_eq!(output, expected);
-
-        // One line replaced by three: all three new lines are changed.
-        let from = ["a", "b", ""].join("\n");
-        let to = ["a", "x", "y", "z", ""].join("\n");
-        let expected = [
-            "*** foo\tTIMESTAMP",
-            "--- bar\tTIMESTAMP",
-            "***************",
-            "*** 1,2 ****",
-            "  a",
-            "! b",
-            "--- 1,4 ----",
-            "  a",
-            "! x",
-            "! y",
-            "! z",
-            "",
-        ]
-        .join("\n");
-        let output = diff(from.as_bytes(), to.as_bytes(), &params);
-        assert_diff_eq!(output, expected);
-    }
-
-    #[test]
-    fn test_hunk_merging() {
-        use crate::assert_diff_eq;
-
-        let params = Params {
-            from: "foo".into(),
-            to: "bar".into(),
-            context_count: 1,
-            ..Default::default()
-        };
-
-        // Changes separated by up to twice the context size share one hunk.
-        let from = ["a", "b", "c", "d", "e", "f", ""].join("\n");
-        let to = ["a", "B", "c", "d", "E", "f", ""].join("\n");
-        let expected = [
-            "*** foo\tTIMESTAMP",
-            "--- bar\tTIMESTAMP",
-            "***************",
+    )]
+    // One line replaced by three: all three new lines are changed.
+    #[case::one_line_replaced_by_three(
+        "a\nb\n",
+        "a\nx\ny\nz\n",
+        3,
+        &["*** 1,2 ****", "  a", "! b", "--- 1,4 ----", "  a", "! x", "! y", "! z"]
+    )]
+    // Changes separated by up to twice the context size share one hunk.
+    #[case::changes_share_hunk(
+        "a\nb\nc\nd\ne\nf\n",
+        "a\nB\nc\nd\nE\nf\n",
+        1,
+        &[
             "*** 1,6 ****",
             "  a",
             "! b",
@@ -979,19 +900,14 @@ mod tests {
             "  d",
             "! E",
             "  f",
-            "",
         ]
-        .join("\n");
-        let output = diff(from.as_bytes(), to.as_bytes(), &params);
-        assert_diff_eq!(output, expected);
-
-        // One more unchanged line between them splits the hunk.
-        let from = ["a", "b", "c", "d", "e", "f", "g", ""].join("\n");
-        let to = ["a", "B", "c", "d", "e", "F", "g", ""].join("\n");
-        let expected = [
-            "*** foo\tTIMESTAMP",
-            "--- bar\tTIMESTAMP",
-            "***************",
+    )]
+    // One more unchanged line between them splits the hunk.
+    #[case::changes_split_hunks(
+        "a\nb\nc\nd\ne\nf\ng\n",
+        "a\nB\nc\nd\ne\nF\ng\n",
+        1,
+        &[
             "*** 1,3 ****",
             "  a",
             "! b",
@@ -1009,20 +925,15 @@ mod tests {
             "  e",
             "! F",
             "  g",
-            "",
         ]
-        .join("\n");
-        let output = diff(from.as_bytes(), to.as_bytes(), &params);
-        assert_diff_eq!(output, expected);
-
-        // An insertion before a nearby change gives the two sides different
-        // line counts; the hunks must still be merged (issue #268).
-        let from = ["milk", "eggs", "bread", "butter", "apples", ""].join("\n");
-        let to = ["milk", "eggs", "yogurt", "bread", "honey", "apples", ""].join("\n");
-        let expected = [
-            "*** foo\tTIMESTAMP",
-            "--- bar\tTIMESTAMP",
-            "***************",
+    )]
+    // An insertion before a nearby change gives the two sides different
+    // line counts; the hunks must still be merged (issue #268).
+    #[case::insertion_before_change(
+        "milk\neggs\nbread\nbutter\napples\n",
+        "milk\neggs\nyogurt\nbread\nhoney\napples\n",
+        1,
+        &[
             "*** 2,5 ****",
             "  eggs",
             "  bread",
@@ -1034,9 +945,26 @@ mod tests {
             "  bread",
             "! honey",
             "  apples",
-            "",
         ]
-        .join("\n");
+    )]
+    fn test_hunks(
+        #[case] from: &str,
+        #[case] to: &str,
+        #[case] context_count: usize,
+        #[case] hunks: &[&str],
+    ) {
+        use crate::assert_diff_eq;
+
+        let params = Params {
+            from: "foo".into(),
+            to: "bar".into(),
+            context_count,
+            ..Default::default()
+        };
+        let expected = format!(
+            "*** foo\tTIMESTAMP\n--- bar\tTIMESTAMP\n***************\n{}\n",
+            hunks.join("\n")
+        );
         let output = diff(from.as_bytes(), to.as_bytes(), &params);
         assert_diff_eq!(output, expected);
     }
